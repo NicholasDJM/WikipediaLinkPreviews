@@ -1,0 +1,34 @@
+{
+	"name": "wikipedia-link-preview",
+	"private": true,
+	"type": "module",
+	"description": "Shows link previews on all Wikipedia links.",
+	"author": "Nicholas Miller",
+	"browserslist": [
+		"chrome >= 114",
+		"edge >= 114",
+		"firefox >= 125",
+		"safari >= 17",
+		"opera >= 100"
+	],
+	"scripts": {
+		"lint": "eslint .",
+		"test": "playwright test",
+		"typecheck": "tsc && tsc -p tests"
+	},
+	"devDependencies": {
+		"@eslint/js": "10.0.1",
+		"@playwright/test": "1.66.1",
+		"@types/node": "26.6.12",
+		"@types/tampermonkey": "5.5.0",
+		"eslint": "10.17.0",
+		"eslint-plugin-compat": "7.0.2",
+		"eslint-plugin-es-x": "10.1.0",
+		"eslint-plugin-sonarjs": "4.2.3",
+		"eslint-plugin-unicorn": "81.0.2",
+		"eslint-plugin-userscripts": "0.5.6",
+		"globals": "17.15.1",
+		"typescript": "6.0.3",
+		"typescript-eslint": "8.77.0"
+	}
+}

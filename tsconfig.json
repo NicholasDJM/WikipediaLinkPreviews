@@ -1,0 +1,23 @@
+{
+	"compilerOptions": {
+		// Type-check the JavaScript through its JSDoc comments, without a build step.
+		"allowJs": true,
+		"checkJs": true,
+		"noEmit": true,
+
+		"target": "ES2022",
+		"lib": ["ES2022", "DOM", "DOM.Iterable"],
+		// Only the userscript API; Node's types don't apply in browsers.
+		"types": ["tampermonkey"],
+		// Tampermonkey's types don't compile with exactOptionalPropertyTypes.
+		"skipLibCheck": true,
+
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"exactOptionalPropertyTypes": true,
+		"noImplicitReturns": true,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true
+	},
+	"include": ["*.user.js", "src/wikipedia-link-preview.user.js"]
+}

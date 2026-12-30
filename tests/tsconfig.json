@@ -1,0 +1,11 @@
+{
+	"extends": "../tsconfig.json",
+	"compilerOptions": {
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		// Unlike the userscript, the tests run in Node.
+		"lib": ["ES2024", "DOM", "DOM.Iterable"],
+		"types": ["node", "tampermonkey"]
+	},
+	"include": ["*.ts", "../playwright.config.ts"]
+}

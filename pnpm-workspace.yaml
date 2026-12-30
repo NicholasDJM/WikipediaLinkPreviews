@@ -1,0 +1,2 @@
+# Only install package versions that are at least 3 days old (in minutes).
+minimumReleaseAge: 4320
