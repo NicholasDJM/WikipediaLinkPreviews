@@ -1,0 +1,29 @@
+root = true
+
+[*]
+# Defaults
+charset = utf-8
+indent_style = tab
+indent_size = 4
+end_of_line = crlf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.y{a,}ml]
+# YAML structured data documents
+indent_style = space
+indent_size = 2
+
+[*.{js,ts,md}]
+# JavaScript and TypeScript programming languages, Markdown documents
+trim_trailing_whitespace = false
+
+[*.ftl]
+# Mozilla Fluent localization files
+indent_style = space
+indent_size = 4
+
+[*.zig]
+# Zig programming language
+indent_style = space
+end_of_line = lf
