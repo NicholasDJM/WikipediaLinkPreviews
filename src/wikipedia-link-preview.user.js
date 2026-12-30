@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wikipedia link preview
 // @namespace    https://github.com/NicholasDJM/WikipediaLinkPreviews
-// @version      1.0.0
+// @version      1.1.0
 // @updateURL    https://github.com/NicholasDJM/WikipediaLinkPreviews/releases/latest/download/wikipedia-link-preview.meta.js
 // @downloadURL  https://github.com/NicholasDJM/WikipediaLinkPreviews/releases/latest/download/wikipedia-link-preview.user.js
 // @description  Shows link previews on all Wikipedia links.
@@ -36,6 +36,33 @@
 	const hideEventEnum = "wikipedia-preview:hide";
 	/** How long the pointer must rest on a link before its preview loads, in milliseconds. */
 	const hoverDelay = 300;
+	/**
+	 * Prefixes of pages that aren't articles, in lowercase. Other colons are allowed,
+	 * since articles like "2001: A Space Odyssey" have them too. Talk pages, such as
+	 * "User talk:", are covered by the prefix they belong to.
+	 *
+	 * Translated prefixes, like "Datei:", aren't listed. Wikipedia has no summary for
+	 * those pages, so they show no preview, but do cost a request.
+	 */
+	const blockedPrefixes = new Set([
+		"category",
+		"draft",
+		"file",
+		"help",
+		"image",
+		"media",
+		"mediawiki",
+		"module",
+		"portal",
+		"project",
+		"special",
+		"talk",
+		"template",
+		"timedtext",
+		"user",
+		"wikipedia",
+		"wp"
+	]);
 
 	const { name, version, namespace } = GM_info.script;
 	/**
@@ -56,25 +83,63 @@
 	let activeLink = null;
 
 	/**
+	 * Returns whether a title starts with a blocked prefix, like "File:".
+	 *
+	 * @param {string} title
+	 * @returns {boolean}
+	 */
+	function hasBlockedPrefix(title) {
+		const colon = title.indexOf(":");
+		if (colon === -1) return false;
+
+		const prefix = title.slice(0, colon).trim().toLowerCase();
+		return blockedPrefixes.has(prefix.replace(/ talk$/, ""));
+	}
+
+	/**
+	 * @typedef {Object} ArticleAddress
+	 * @property {string} title The readable title, with spaces.
+	 * @property {string} summaryUrl The same for every link to the article.
+	 */
+
+	/**
+	 * Normalizes a Wikipedia article's URL, so that different ways of linking to the
+	 * same article share one request. Ignores the protocol, mobile site, query,
+	 * section, percent-encoding, extra spaces, and the case of the first letter.
+	 *
+	 * @param {string} href
+	 * @returns {ArticleAddress | null} The address, or null if it isn't an article.
+	 */
+	function parseArticleUrl(href) {
+		try {
+			const { hostname, pathname } = new URL(href, location.href);
+			if (!/(^|\.)wikipedia\.org$/.test(hostname) || !pathname.startsWith("/wiki/")) return null;
+
+			const title = decodeURIComponent(pathname.slice("/wiki/".length))
+				.replaceAll(/[ _]+/g, " ")
+				.trim()
+				// Only basic letters, as Wikipedia doesn't capitalize some others, like "ß".
+				.replace(/^[a-z]/, letter => letter.toUpperCase());
+			if (!title || hasBlockedPrefix(title)) return null;
+
+			// Always use HTTPS, so http:// links aren't blocked as mixed content.
+			const host = hostname.replace(/\.m\.wikipedia\.org$/, ".wikipedia.org");
+			const encodedTitle = encodeURIComponent(title.replaceAll(" ", "_"));
+			return { title, summaryUrl: `https://${host}/api/rest_v1/page/summary/${encodedTitle}` };
+		} catch {
+			// The URL or its percent-encoding is malformed.
+			return null;
+		}
+	}
+
+	/**
 	 * Returns whether an anchor points to a Wikipedia article.
 	 *
 	 * @param {Element} element
 	 * @returns {element is HTMLAnchorElement}
 	 */
 	function isWikipediaArticleLink(element) {
-		if (!(element instanceof HTMLAnchorElement)) return false;
-
-		try {
-			const url = new URL(element.href, location.href);
-
-			return (
-				/(^|\.)wikipedia\.org$/i.test(url.hostname) &&
-				url.pathname.startsWith("/wiki/") &&
-				!url.pathname.includes(":")
-			);
-		} catch {
-			return false;
-		}
+		return element instanceof HTMLAnchorElement && parseArticleUrl(element.href) !== null;
 	}
 
 	/**
@@ -174,7 +239,7 @@
 	}
 
 	/**
-	 * Fetches the REST API summary from the Wikipedia edition in the link's URL.
+	 * Fetches an article's summary from the REST API of its Wikipedia edition.
 	 * Its thumbnail is a smaller copy of the article's og:image, so there's no need
 	 * to download the whole article to find that.
 	 *
@@ -185,19 +250,11 @@
 	 * @see {@link https://www.mediawiki.org/wiki/Page_Content_Service#/page/summary} Endpoint details
 	 * @see {@link https://en.wikipedia.org/api/rest_v1/} Interactive reference
 	 *
-	 * @param {HTMLAnchorElement} link
+	 * @param {string} summaryUrl
 	 * @returns {Promise<Article | null>} The article, or null if unavailable.
 	 */
-	async function fetchArticle(link) {
-		const url = new URL(link.href);
-		const title = decodeURIComponent(url.pathname.slice("/wiki/".length));
-		// Always use HTTPS, so http:// links aren't blocked as mixed content.
-		const apiUrl = new URL(
-			`/api/rest_v1/page/summary/${encodeURIComponent(title)}`,
-			`https://${url.hostname}`
-		);
-
-		const data = await request(apiUrl.href, "json");
+	async function fetchArticle(summaryUrl) {
+		const data = await request(summaryUrl, "json");
 
 		if (typeof data !== "object" || data === null) return null;
 		if (!("extract" in data) || typeof data.extract !== "string" || !data.extract) return null;
@@ -206,23 +263,6 @@
 			text: data.extract,
 			thumbnail: "thumbnail" in data && isThumbnail(data.thumbnail) ? data.thumbnail : null
 		};
-	}
-
-	/**
-	 * Gets a readable article title from a Wikipedia URL.
-	 *
-	 * @param {HTMLAnchorElement} link
-	 * @returns {string}
-	 */
-	function getArticleTitle(link) {
-		const url = new URL(link.href);
-		const encodedTitle = url.pathname.slice("/wiki/".length);
-
-		try {
-			return decodeURIComponent(encodedTitle).replaceAll("_", " ");
-		} catch {
-			return encodedTitle.replaceAll("_", " ");
-		}
 	}
 
 	/**
@@ -423,7 +463,12 @@
 	   * @returns {Promise<void>}
 	   */
 	  async function showPreview(state) {
-		const article = await getCached(cache, link.href, () => fetchArticle(link));
+		// The page may have changed the link since it was prepared.
+		const address = parseArticleUrl(link.href);
+		if (!address) return;
+
+		const { title, summaryUrl } = address;
+		const article = await getCached(cache, summaryUrl, () => fetchArticle(summaryUrl));
 
 		// The pointer or focus may have left the link while the summary loaded.
 		if (!article || !link.isConnected || !link.matches(state)) return;
@@ -431,7 +476,7 @@
 		document.dispatchEvent(
 			new CustomEvent(updateEventEnum, {
 				detail: {
-					title: getArticleTitle(link),
+					title,
 					text: article.text,
 					thumbnail: article.thumbnail,
 					anchor: link

@@ -75,15 +75,25 @@ test.describe("content", () => {
 		await open(`
 			<a href="https://example.com/wiki/Cat">Other site</a>
 			<a href="https://en.wikipedia.org/wiki/File:Cat.jpg">File page</a>
+			<a href="https://en.wikipedia.org/wiki/user_talk%3AExample">Talk page</a>
 		`);
 
-		for (const name of ["Other site", "File page"]) {
+		for (const name of ["Other site", "File page", "Talk page"]) {
 			await page.getByRole("link", { name }).hover();
 			await page.waitForTimeout(pastHoverDelay);
 			await expect(popover).toBeHidden();
 		}
 
 		expect(wikipedia.requests).toEqual([]);
+	});
+
+	test("allows articles with a colon in the title", async ({ page, open, popover, wikipedia }) => {
+		wikipedia.addArticle("2001%3A_A_Space_Odyssey", { text: "1968 film." });
+		await open('<a href="https://en.wikipedia.org/wiki/2001:_A_Space_Odyssey">Film</a>');
+		await page.getByRole("link", { name: "Film" }).hover();
+
+		await expect(popover.locator("strong")).toHaveText("2001: A Space Odyssey");
+		await expect(popover.locator("p")).toHaveText("1968 film.");
 	});
 
 	test("works on links added after the page loads", async ({ page, open, popover }) => {
@@ -240,6 +250,25 @@ test.describe("caching", () => {
 		for (let visit = 0; visit < 2; visit++) {
 			await page.getByRole("link", { name: "Turing" }).hover();
 			await expect(popover.locator("img")).toHaveAttribute("src", /^data:/);
+			await movePointerAway(page);
+			await expect(popover).toBeHidden();
+		}
+
+		expect(wikipedia.requests).toEqual([summaryUrl("Alan_Turing"), imageUrl("Alan_Turing")]);
+	});
+
+	test("requests an article once for different forms of its URL", async ({ page, open, popover, wikipedia }) => {
+		const hrefs = [
+			"https://en.wikipedia.org/wiki/Alan_Turing",
+			"https://en.m.wikipedia.org/wiki/Alan_Turing",
+			"https://en.wikipedia.org/wiki/Alan_Turing?action=view#Early_life",
+			"https://en.wikipedia.org/wiki/alan%20%54uring_"
+		];
+		await open(hrefs.map(href => `<p><a href="${href}">Turing</a></p>`).join(""));
+
+		for (const link of await page.getByRole("link", { name: "Turing" }).all()) {
+			await link.hover();
+			await expect(popover.locator("strong")).toHaveText("Alan Turing");
 			await movePointerAway(page);
 			await expect(popover).toBeHidden();
 		}
